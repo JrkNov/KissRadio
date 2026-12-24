@@ -35,7 +35,7 @@ sudo apt install debhelper-compat meson ninja-build valac libgtk-4-dev libadwait
 
 ```bash
 dpkg-buildpackage -us -uc -b
-sudo apt install ../kiss-radio_1.4.0-1_amd64.deb
+sudo apt install ../kiss-radio_1.4.1-1_amd64.deb
 ```
 
 ## Sestavení pro vývoj (Meson)

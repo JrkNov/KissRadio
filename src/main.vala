@@ -118,8 +118,11 @@ public class KissRadioApp : Adw.Application {
 
             reconnect_timeout_id = 0;
             status_label.label = @"Znovupřipojování (pokus $reconnect_attempt)…";
-            playbin.set_state (Gst.State.NULL);
-            playbin.set_state (Gst.State.PLAYING);
+            if (playbin != null) {
+                playbin.set_state (Gst.State.NULL);
+                playbin.set ("volume", get_volume ());
+                playbin.set_state (Gst.State.PLAYING);
+            }
             return Source.REMOVE;
         });
     }
@@ -460,19 +463,15 @@ public class KissRadioApp : Adw.Application {
                 }
                 break;
 
-            case Gst.MessageType.STATE_CHANGED:
-                if (msg.src == playbin) {
-                    Gst.State old_state, new_state, pending;
-                    msg.parse_state_changed (out old_state, out new_state, out pending);
-                    if (new_state == Gst.State.PLAYING && user_wants_playing) {
-                        reconnect_attempt = 0;
-                        cancel_reconnect ();
-                        is_playing = true;
-                        status_label.label = "Hraje Rádio Kiss (Živě)";
-                        update_button_ui (true);
-                        if (mpris_player != null) {
-                            mpris_player.notify_state_changed ();
-                        }
+            case Gst.MessageType.STREAM_START:
+                if (user_wants_playing) {
+                    reconnect_attempt = 0;
+                    cancel_reconnect ();
+                    is_playing = true;
+                    status_label.label = "Hraje Rádio Kiss (Živě)";
+                    update_button_ui (true);
+                    if (mpris_player != null) {
+                        mpris_player.notify_state_changed ();
                     }
                 }
                 break;

@@ -1,3 +1,10 @@
+kiss-radio (1.4.1-1) trixie; urgency=medium
+
+  * Oprava exponenciálního odpočtu (STREAM_START) a zachování hlasitosti
+    při znovupřipojení
+
+ -- Jiří Novotný <jirka@localhost>  Fri, 25 Dec 2026 00:13:00 +0100
+
 kiss-radio (1.4.0-1) trixie; urgency=medium
 
   * Přidáno automatické znovupřipojení (auto-reconnect) při výpadku sítě

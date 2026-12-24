@@ -13,7 +13,7 @@ public class MprisRoot : Object {
     public bool has_track_list { get { return false; } }
     public string identity { owned get { return "Rádio Kiss"; } }
     public string desktop_entry { owned get { return "cz.jirka.KissRadio"; } }
-    public string[] supported_uri_schemes { owned get { return { "http", "https" }; } }
+    public string[] supported_uri_schemes { owned get { return {}; } }
     public string[] supported_mime_types { owned get { return { "audio/mpeg", "audio/mp3" }; } }
 
     public void raise () throws Error {
