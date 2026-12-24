@@ -1,5 +1,7 @@
 # Rádio Kiss (GTK4 / Libadwaita)
 
+![Rádio Kiss](screenshot.png)
+
 Jednoduchý a moderní nativní přehrávač českého **Rádia Kiss** pro desktopové prostředí GNOME (Debian / Ubuntu). Aplikace je napsaná v jazyce **Vala** s využitím **GTK4**, **Libadwaita** a multimediálního frameworku **GStreamer**.
 
 ## Hlavní funkce
