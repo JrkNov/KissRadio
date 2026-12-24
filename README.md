@@ -1,6 +1,7 @@
 # Rádio Kiss (GTK4 / Libadwaita)
 
-[![Release](https://shields.io)](https://github.com) [![License](https://shields.io)](LICENSE) ![Platform](https://shields.io)
+[![Release](https://img.shields.io/github/v/release/JrkNov/KissRadio?label=Vyd%C3%A1n%C3%AD&color=blue)](https://github.com/releases) [![License](https://img.shields.io/github/license/JrkNov/KissRadio?label=Licence&color=green)](LICENSE) ![Platform](https://img.shields.io/badge/Platforma-Debian%20%2F%20Ubuntu-A81D33?logo=debian)
+
 
 ![Rádio Kiss](screenshot.png)
 
