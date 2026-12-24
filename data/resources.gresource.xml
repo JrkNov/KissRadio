@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/cz/jirka/KissRadio">
+    <file alias="logo.svg">../Logo_Radio_Kiss.svg</file>
+  </gresource>
+</gresources>

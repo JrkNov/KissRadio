@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Rádio Kiss
+Comment=Poslech živého vysílání Rádia Kiss
+Exec=kiss-radio
+Icon=cz.jirka.KissRadio
+Terminal=false
+Type=Application
+Categories=AudioVideo;Audio;Player;GTK;
+StartupNotify=true

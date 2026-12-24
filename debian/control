@@ -1,0 +1,12 @@
+Source: kiss-radio
+Section: sound
+Priority: optional
+Maintainer: Jirka <jirka@localhost>
+Build-Depends: debhelper-compat (= 13), meson, ninja-build, valac, libgtk-4-dev, libadwaita-1-dev, libgstreamer1.0-dev
+Standards-Version: 4.6.2
+
+Package: kiss-radio
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-ugly, gstreamer1.0-plugins-bad, gstreamer1.0-libav
+Description: Jednoduchý GTK4 přehrávač Rádia Kiss
+ Nativní GNOME / GTK4 aplikace v jazyce Vala pro poslech živého vysílání českého Rádia Kiss se zobrazením skladeb a lokální hlasitostí.
