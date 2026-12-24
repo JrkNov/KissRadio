@@ -23,11 +23,16 @@ public class KissRadioApp : Adw.Application {
     private double pre_mute_volume = 0.8;
     private uint save_timeout_id = 0;
 
+    // Proměnné pro automatické znovupřipojení (Auto-Reconnect)
+    private bool user_wants_playing = false;
+    private uint reconnect_timeout_id = 0;
+    private int reconnect_attempt = 0;
+    private int reconnect_countdown = 0;
+
     public bool is_playing { get; private set; default = false; }
     public string current_title { get; private set; default = "Živé vysílání"; }
     public string current_artist { get; private set; default = "Rádio Kiss"; }
 
-    // Oficiální HTTPS MP3 stream Rádia Kiss (Play.cz)
     private const string STREAM_URL = "https://icecast4." + "play.cz/kiss128.mp3";
 
     public KissRadioApp () {
@@ -79,6 +84,46 @@ public class KissRadioApp : Adw.Application {
         });
     }
 
+    private void cancel_reconnect () {
+        if (reconnect_timeout_id != 0) {
+            Source.remove (reconnect_timeout_id);
+            reconnect_timeout_id = 0;
+        }
+        reconnect_countdown = 0;
+    }
+
+    private void schedule_reconnect () {
+        if (!user_wants_playing) return;
+        cancel_reconnect ();
+
+        // Exponenciální prodleva: 3s, 6s, 12s, 24s, max 30s
+        int shift = reconnect_attempt.clamp (0, 3);
+        int delay = (3 * (1 << shift)).clamp (3, 30);
+        reconnect_attempt++;
+        reconnect_countdown = delay;
+
+        status_label.label = @"Výpadek spojení – další pokus za $reconnect_countdown s…";
+
+        reconnect_timeout_id = Timeout.add_seconds (1, () => {
+            if (!user_wants_playing) {
+                reconnect_timeout_id = 0;
+                return Source.REMOVE;
+            }
+
+            reconnect_countdown--;
+            if (reconnect_countdown > 0) {
+                status_label.label = @"Výpadek spojení – další pokus za $reconnect_countdown s…";
+                return Source.CONTINUE;
+            }
+
+            reconnect_timeout_id = 0;
+            status_label.label = @"Znovupřipojování (pokus $reconnect_attempt)…";
+            playbin.set_state (Gst.State.NULL);
+            playbin.set_state (Gst.State.PLAYING);
+            return Source.REMOVE;
+        });
+    }
+
     protected override void activate () {
         if (window != null) {
             window.present ();
@@ -102,7 +147,6 @@ public class KissRadioApp : Adw.Application {
         window.set_icon_name ("cz.jirka.KissRadio");
         window.set_default_size (460, 400);
 
-        // Ovládání hlasitosti kolečkem myši kdekoliv v okně (po 5 % na zoubek)
         var scroll_ctrl = new Gtk.EventControllerScroll (
             Gtk.EventControllerScrollFlags.VERTICAL | Gtk.EventControllerScrollFlags.DISCRETE
         );
@@ -115,7 +159,6 @@ public class KissRadioApp : Adw.Application {
         });
         ((Gtk.Widget) window).add_controller (scroll_ctrl);
 
-        // Klávesové zkratky (Mezerník, Šipky nahoru/dolů, M)
         var key_ctrl = new Gtk.EventControllerKey ();
         key_ctrl.key_pressed.connect ((keyval, keycode, state) => {
             if (keyval == Gdk.Key.space) {
@@ -217,6 +260,7 @@ public class KissRadioApp : Adw.Application {
         update_volume_icon (saved_volume);
 
         window.close_request.connect (() => {
+            cancel_reconnect ();
             if (save_timeout_id != 0) {
                 Source.remove (save_timeout_id);
                 save_timeout_id = 0;
@@ -292,7 +336,7 @@ public class KissRadioApp : Adw.Application {
     }
 
     public void toggle_playback () {
-        set_playing (!is_playing);
+        set_playing (!user_wants_playing);
     }
 
     public void set_playing (bool play) {
@@ -301,13 +345,19 @@ public class KissRadioApp : Adw.Application {
             return;
         }
 
-        if (play && !is_playing) {
+        if (play && !user_wants_playing) {
+            user_wants_playing = true;
+            reconnect_attempt = 0;
+            cancel_reconnect ();
             status_label.label = "Připojování ke streamu...";
             playbin.set_state (Gst.State.PLAYING);
             is_playing = true;
             update_button_ui (true);
-        } else if (!play && is_playing) {
-            playbin.set_state (Gst.State.READY);
+        } else if (!play && user_wants_playing) {
+            user_wants_playing = false;
+            reconnect_attempt = 0;
+            cancel_reconnect ();
+            playbin.set_state (Gst.State.NULL);
             is_playing = false;
             status_label.label = "Zastaveno";
             song_label.visible = false;
@@ -378,13 +428,35 @@ public class KissRadioApp : Adw.Application {
                 GLib.Error err;
                 string debug;
                 msg.parse_error (out err, out debug);
-                status_label.label = "Chyba přehrávání: " + err.message;
-                is_playing = false;
-                song_label.visible = false;
-                update_button_ui (false);
                 playbin.set_state (Gst.State.NULL);
-                if (mpris_player != null) {
-                    mpris_player.notify_state_changed ();
+                song_label.visible = false;
+
+                if (user_wants_playing) {
+                    is_playing = false;
+                    if (mpris_player != null) {
+                        mpris_player.notify_state_changed ();
+                    }
+                    schedule_reconnect ();
+                } else {
+                    status_label.label = "Chyba přehrávání: " + err.message;
+                    is_playing = false;
+                    update_button_ui (false);
+                    if (mpris_player != null) {
+                        mpris_player.notify_state_changed ();
+                    }
+                }
+                break;
+
+            case Gst.MessageType.EOS:
+                // Živý stream by neměl skončit; pokud skončí, zkusíme se znovu připojit
+                playbin.set_state (Gst.State.NULL);
+                song_label.visible = false;
+                if (user_wants_playing) {
+                    is_playing = false;
+                    if (mpris_player != null) {
+                        mpris_player.notify_state_changed ();
+                    }
+                    schedule_reconnect ();
                 }
                 break;
 
@@ -392,8 +464,15 @@ public class KissRadioApp : Adw.Application {
                 if (msg.src == playbin) {
                     Gst.State old_state, new_state, pending;
                     msg.parse_state_changed (out old_state, out new_state, out pending);
-                    if (new_state == Gst.State.PLAYING) {
+                    if (new_state == Gst.State.PLAYING && user_wants_playing) {
+                        reconnect_attempt = 0;
+                        cancel_reconnect ();
+                        is_playing = true;
                         status_label.label = "Hraje Rádio Kiss (Živě)";
+                        update_button_ui (true);
+                        if (mpris_player != null) {
+                            mpris_player.notify_state_changed ();
+                        }
                     }
                 }
                 break;

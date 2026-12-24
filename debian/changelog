@@ -1,3 +1,10 @@
+kiss-radio (1.4.0-1) trixie; urgency=medium
+
+  * Přidáno automatické znovupřipojení (auto-reconnect) při výpadku sítě
+    nebo streamu
+
+ -- Jiří Novotný <jirka@jirka-desktop>  Thu, 24 Dec 2026 23:49:37 +0100
+
 kiss-radio (1.3.2-1) trixie; urgency=medium
 
   * Oprava ukládání hlasitosti (debounce), HTTPS stream, úklid GStreamer
