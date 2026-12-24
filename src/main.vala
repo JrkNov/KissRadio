@@ -4,7 +4,11 @@ using Gst;
 
 public class KissRadioApp : Adw.Application {
     private Gst.Element playbin;
+    private uint bus_watch_id = 0;
+
     private Gtk.Button play_button;
+    private Gtk.Image play_button_icon;
+    private Gtk.Label play_button_label;
     private Gtk.Label status_label;
     private Gtk.Label song_label;
     private Gtk.Scale volume_scale;
@@ -17,13 +21,14 @@ public class KissRadioApp : Adw.Application {
 
     private double saved_volume = 0.8;
     private double pre_mute_volume = 0.8;
+    private uint save_timeout_id = 0;
 
     public bool is_playing { get; private set; default = false; }
     public string current_title { get; private set; default = "Živé vysílání"; }
     public string current_artist { get; private set; default = "Rádio Kiss"; }
 
-    // Oficiální MP3 stream Rádia Kiss (Play.cz)
-    private const string STREAM_URL = "http://icecast4." + "play.cz/kiss128.mp3";
+    // Oficiální HTTPS MP3 stream Rádia Kiss (Play.cz)
+    private const string STREAM_URL = "https://icecast4." + "play.cz/kiss128.mp3";
 
     public KissRadioApp () {
         GLib.Object (
@@ -42,7 +47,7 @@ public class KissRadioApp : Adw.Application {
             if (FileUtils.test (path, FileTest.EXISTS)) {
                 string content;
                 FileUtils.get_contents (path, out content);
-                double parsed = double.parse (content.strip ());
+                double parsed = double.parse (content.strip ().replace (",", "."));
                 if (parsed >= 0.0 && parsed <= 1.0) {
                     saved_volume = parsed;
                 }
@@ -52,14 +57,26 @@ public class KissRadioApp : Adw.Application {
         }
     }
 
-    private void save_volume (double val) {
+    private void save_volume_now (double val) {
         try {
             string path = get_config_path ();
             DirUtils.create_with_parents (Path.get_dirname (path), 0755);
-            FileUtils.set_contents (path, "%.2f\n".printf (val));
+            char buf[double.DTOSTR_BUF_SIZE];
+            FileUtils.set_contents (path, val.format (buf, "%.2f") + "\n");
         } catch (Error e) {
             warning ("Nelze uložit hlasitost: %s", e.message);
         }
+    }
+
+    private void schedule_save_volume (double val) {
+        if (save_timeout_id != 0) {
+            Source.remove (save_timeout_id);
+        }
+        save_timeout_id = Timeout.add (500, () => {
+            save_volume_now (val);
+            save_timeout_id = 0;
+            return Source.REMOVE;
+        });
     }
 
     protected override void activate () {
@@ -75,7 +92,7 @@ public class KissRadioApp : Adw.Application {
             playbin.set ("uri", STREAM_URL);
             playbin.set ("volume", saved_volume);
             var bus = playbin.get_bus ();
-            bus.add_watch (Priority.DEFAULT, on_bus_message);
+            bus_watch_id = bus.add_watch (Priority.DEFAULT, on_bus_message);
         }
 
         setup_mpris ();
@@ -83,22 +100,7 @@ public class KissRadioApp : Adw.Application {
         window = new Adw.ApplicationWindow (this);
         window.title = "Rádio Kiss";
         window.set_icon_name ("cz.jirka.KissRadio");
-
-        int width = 500;
-        int height = 420;
-        var display = Gdk.Display.get_default ();
-        if (display != null) {
-            var monitors = display.get_monitors ();
-            if (monitors.get_n_items () > 0) {
-                var monitor = monitors.get_item (0) as Gdk.Monitor;
-                if (monitor != null) {
-                    var geom = monitor.get_geometry ();
-                    width = geom.width / 2;
-                    height = geom.height / 2;
-                }
-            }
-        }
-        window.set_default_size (width, height);
+        window.set_default_size (460, 400);
 
         // Ovládání hlasitosti kolečkem myši kdekoliv v okně (po 5 % na zoubek)
         var scroll_ctrl = new Gtk.EventControllerScroll (
@@ -169,9 +171,17 @@ public class KissRadioApp : Adw.Application {
         status_label.add_css_class ("dim-label");
 
         play_button = new Gtk.Button ();
+        var btn_box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
+        btn_box.halign = Gtk.Align.CENTER;
+        play_button_icon = new Gtk.Image.from_icon_name ("media-playback-start-symbolic");
+        play_button_label = new Gtk.Label ("Přehrát");
+        play_button_label.add_css_class ("title-4");
+        btn_box.append (play_button_icon);
+        btn_box.append (play_button_label);
+        play_button.set_child (btn_box);
+
         update_button_ui (false);
         play_button.add_css_class ("pill");
-        play_button.add_css_class ("suggested-action");
         play_button.halign = Gtk.Align.CENTER;
         play_button.set_size_request (180, 50);
         play_button.clicked.connect (toggle_playback);
@@ -204,14 +214,24 @@ public class KissRadioApp : Adw.Application {
 
         toolbar_view.set_content (content_box);
         window.set_content (toolbar_view);
-        set_volume (saved_volume);
+        update_volume_icon (saved_volume);
 
         window.close_request.connect (() => {
+            if (save_timeout_id != 0) {
+                Source.remove (save_timeout_id);
+                save_timeout_id = 0;
+                save_volume_now (get_volume ());
+            }
+            if (bus_watch_id != 0) {
+                Source.remove (bus_watch_id);
+                bus_watch_id = 0;
+            }
             if (playbin != null) {
                 playbin.set_state (Gst.State.NULL);
             }
             if (dbus_owner_id != 0) {
                 GLib.Bus.unown_name (dbus_owner_id);
+                dbus_owner_id = 0;
             }
             return false;
         });
@@ -243,6 +263,19 @@ public class KissRadioApp : Adw.Application {
         return volume_scale != null ? volume_scale.get_value () : saved_volume;
     }
 
+    private void update_volume_icon (double clamped) {
+        if (volume_icon == null) return;
+        if (clamped <= 0.01) {
+            volume_icon.icon_name = "audio-volume-muted-symbolic";
+        } else if (clamped < 0.35) {
+            volume_icon.icon_name = "audio-volume-low-symbolic";
+        } else if (clamped < 0.70) {
+            volume_icon.icon_name = "audio-volume-medium-symbolic";
+        } else {
+            volume_icon.icon_name = "audio-volume-high-symbolic";
+        }
+    }
+
     public void set_volume (double val) {
         double clamped = val.clamp (0.0, 1.0);
         if (playbin != null) {
@@ -251,18 +284,8 @@ public class KissRadioApp : Adw.Application {
         if (volume_scale != null && Math.fabs (volume_scale.get_value () - clamped) > 0.001) {
             volume_scale.set_value (clamped);
         }
-        if (volume_icon != null) {
-            if (clamped <= 0.01) {
-                volume_icon.icon_name = "audio-volume-muted-symbolic";
-            } else if (clamped < 0.35) {
-                volume_icon.icon_name = "audio-volume-low-symbolic";
-            } else if (clamped < 0.70) {
-                volume_icon.icon_name = "audio-volume-medium-symbolic";
-            } else {
-                volume_icon.icon_name = "audio-volume-high-symbolic";
-            }
-        }
-        save_volume (clamped);
+        update_volume_icon (clamped);
+        schedule_save_volume (clamped);
         if (mpris_player != null) {
             mpris_player.notify_volume_changed ();
         }
@@ -300,18 +323,8 @@ public class KissRadioApp : Adw.Application {
     }
 
     private void update_button_ui (bool playing) {
-        var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 8);
-        box.halign = Gtk.Align.CENTER;
-
-        var icon = new Gtk.Image.from_icon_name (
-            playing ? "media-playback-stop-symbolic" : "media-playback-start-symbolic"
-        );
-        var label = new Gtk.Label (playing ? "Zastavit" : "Přehrát");
-        label.add_css_class ("title-4");
-
-        box.append (icon);
-        box.append (label);
-        play_button.set_child (box);
+        play_button_icon.icon_name = playing ? "media-playback-stop-symbolic" : "media-playback-start-symbolic";
+        play_button_label.label = playing ? "Zastavit" : "Přehrát";
 
         if (playing) {
             play_button.remove_css_class ("suggested-action");
@@ -335,12 +348,10 @@ public class KissRadioApp : Adw.Application {
 
                 if (title != null && title.strip () != "") {
                     string clean_title = title.strip ();
-                    string display_text = clean_title;
 
                     if (artist != null && artist.strip () != "") {
                         current_artist = artist.strip ();
                         current_title = clean_title;
-                        display_text = current_artist + " – " + clean_title;
                     } else if (clean_title.contains (" - ")) {
                         var parts = clean_title.split (" - ", 2);
                         current_artist = parts[0].strip ();
@@ -349,6 +360,10 @@ public class KissRadioApp : Adw.Application {
                         current_artist = "Rádio Kiss";
                         current_title = clean_title;
                     }
+
+                    string display_text = (current_artist != "Rádio Kiss")
+                        ? @"$current_artist – $current_title"
+                        : current_title;
 
                     song_label.label = "♪ " + display_text;
                     song_label.visible = true;

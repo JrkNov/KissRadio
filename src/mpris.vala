@@ -45,7 +45,7 @@ public class MprisPlayer : Object {
     public bool can_go_next { get { return false; } }
     public bool can_go_previous { get { return false; } }
     public bool can_play { get { return true; } }
-    public bool can_pause { get { return true; } }
+    public bool can_pause { get { return false; } }
     public bool can_seek { get { return false; } }
     public bool can_control { get { return true; } }
 
@@ -57,10 +57,13 @@ public class MprisPlayer : Object {
     public HashTable<string, Variant> metadata {
         owned get {
             var table = new HashTable<string, Variant> (str_hash, str_equal);
-            table.insert ("mpris:trackid", new Variant.object_path ("/org/mpris/MediaPlayer2/Track/1"));
-            table.insert ("xesam:title", new Variant.string (app.current_title));
-            table.insert ("xesam:artist", new Variant.strv ({ app.current_artist }));
-            table.insert ("mpris:artUrl", new Variant.string ("file:///usr/share/icons/hicolor/scalable/apps/cz.jirka.KissRadio.svg"));
+            var variant = build_metadata_variant ();
+            var iter = variant.iterator ();
+            string key;
+            Variant val;
+            while (iter.next ("{sv}", out key, out val)) {
+                table.insert (key, val);
+            }
             return table;
         }
     }

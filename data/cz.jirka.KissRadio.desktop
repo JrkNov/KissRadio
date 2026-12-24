@@ -7,3 +7,4 @@ Terminal=false
 Type=Application
 Categories=AudioVideo;Audio;Player;GTK;
 StartupNotify=true
+StartupWMClass=cz.jirka.KissRadio

@@ -1,5 +1,5 @@
 project('kiss-radio', ['c', 'vala'],
-  version: '1.0.0',
+  version: '1.3.2',
   meson_version: '>= 0.59.0'
 )
 
